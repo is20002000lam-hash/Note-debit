@@ -1,0 +1,6 @@
+{
+  "appId": "com.duesledger.app",
+  "appName": "دفتر المستحقات",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
