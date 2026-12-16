@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>دفتر المستحقات والسداد</title>
+<style>
+  :root {
+    --primary: #1f4e78;
+    --primary-light: #2d6da3;
+    --bg: #f3f5f8;
+    --card: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+    --danger: #dc2626;
+    --success: #16a34a;
+    --border: #e2e8f0;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+  header { background: var(--primary); color: #fff; padding: 16px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+  header h1 { margin: 0 0 12px 0; font-size: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: rgba(255,255,255,0.12); padding: 10px; border-radius: 10px; text-align: center; }
+  .stats div span { display: block; font-size: 0.75rem; opacity: 0.85; }
+  .stats div strong { font-size: 1.05rem; }
+  .toolbar { padding: 12px 16px; display: flex; gap: 8px; flex-wrap: wrap; background: #fff; border-bottom: 1px solid var(--border); }
+  .search-box { flex: 1; min-width: 200px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; }
+  .btn { padding: 10px 14px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .list { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; max-width: 800px; margin: 0 auto; }
+  .card { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); border: 1px solid var(--border); cursor: pointer; transition: transform 0.1s; }
+  .card:active { transform: scale(0.99); }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .card-title { font-weight: bold; font-size: 1.05rem; }
+  .card-id { background: #e2e8f0; color: #334155; font-size: 0.75rem; padding: 2px 7px; border-radius: 6px; margin-left: 6px; }
+  .card-note { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+  .card-amounts { display: flex; justify-content: space-between; background: #f8fafc; padding: 8px 10px; border-radius: 8px; font-size: 0.88rem; }
+  .rem-badge { font-weight: bold; }
+  .rem-due { color: var(--danger); }
+  .rem-done { color: var(--success); }
+  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; align-items: center; justify-content: center; padding: 16px; }
+  .modal-backdrop.open { display: flex; }
+  .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; padding: 18px; }
+  .modal h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+  .form-group input { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+  .filter-bar { padding: 8px 16px 0; max-width: 800px; margin: 0 auto; display: flex; gap: 8px; }
+  .chip { padding: 6px 12px; border-radius: 20px; font-size: 0.82rem; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+  .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    <span>📒 دفتر المستحقات والسداد</span>
+    <button class="btn btn-success" style="padding:6px 12px;font-size:0.85rem;" onclick="openAddModal()">+ عميل جديد</button>
+  </h1>
+  <div class="stats">
+    <div><span>إجمالي المستحق</span><strong id="statDue">0</strong></div>
+    <div><span>إجمالي المسدد</span><strong id="statPaid">0</strong></div>
+    <div><span>المتبقي الكلي</span><strong id="statRem">0</strong></div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <input type="text" id="searchInput" class="search-box" placeholder="🔍 ابحث بالاسم أو المركبة (توك توك، ميكروباص)..." oninput="renderList()">
+  <button class="btn btn-outline" onclick="exportCSV()">📥 تصدير Excel/CSV</button>
+</div>
+
+<div class="filter-bar">
+  <button class="chip active" id="filterAll" onclick="setFilter('all')">الكل</button>
+  <button class="chip" id="filterDue" onclick="setFilter('due')">عليه متبقي</button>
+  <button class="chip" id="filterPaid" onclick="setFilter('paid')">خالص (0)</button>
+</div>
+
+<div class="list" id="customersList"></div>
+
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <h2 id="modalTitle">تعديل بيانات العميل</h2>
+    <input type="hidden" id="editId">
+    <div class="form-group">
+      <label>الاسم والوصف</label>
+      <input type="text" id="editName">
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>قيمة المستحق</label>
+        <input type="number" id="editDue" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label>التاريخ / ملاحظات</label>
+        <input type="text" id="editNote">
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>سداد 1</label>
+        <input type="number" id="editP1" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label>ملاحظة سداد 1</label>
+        <input type="text" id="editP1Note">
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>سداد 2</label>
+        <input type="number" id="editP2" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label>ملاحظة سداد 2</label>
+        <input type="text" id="editP2Note">
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>سداد 3</label>
+        <input type="number" id="editP3" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label>سداد 4</label>
+        <input type="number" id="editP4" inputmode="numeric">
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label>سداد 5</label>
+        <input type="number" id="editP5" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label>سداد 6</label>
+        <input type="number" id="editP6" inputmode="numeric">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="deleteBtn" onclick="deleteRecord()" style="margin-left:auto;">حذف</button>
+      <button class="btn btn-outline" onclick="closeModal()">إلغاء</button>
+      <button class="btn btn-primary" onclick="saveRecord()">حفظ التعديلات</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const INITIAL_DATA = [{"id": 1, "name": "مصطفى أبو خالد (المامي / المحامي؟)", "due": 200, "note": "2026/5/18", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 2, "name": "أبو عرفة توك توك", "due": 200, "note": "2026/6/1", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 3, "name": "أخو كيكة", "due": 100, "note": "2026/6/1", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 4, "name": "أسامة توك توك", "due": 150, "note": "2026/6/11", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 5, "name": "علي توك توك", "due": 70, "note": "6/11", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 6, "name": "أبو عرفة توك توك", "due": 130, "note": "6/11", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 7, "name": "محمد توك توك", "due": 50, "note": "6/19", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 8, "name": "محمد أبو الفول (توك توك)", "due": 180, "note": "8/21", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 9, "name": "طارق توك توك", "due": 200, "note": "8/31", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 10, "name": "فاكورة / جلورة؟ توك توك", "due": 50, "note": "9/17", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 11, "name": "مؤمن توك توك", "due": 100, "note": "9/17", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 12, "name": "وحيد النادعي؟", "due": 200, "note": "9/17", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 13, "name": "يوسف توك توك", "due": 270, "note": "9/17", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 14, "name": "محمد عمر توك توك", "due": 150, "note": "9/17", "p1": 0, "p1_note": "", "p2": 100, "p2_note": "جـ 9/20", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 15, "name": "مؤمن توك توك", "due": 60, "note": "9/18", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 16, "name": "مصطفى خضار", "due": 240, "note": "9/18", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 17, "name": "رشاد تريو / تربو؟", "due": 1350, "note": "12/2", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 18, "name": "أحمد النجع (توك توك)", "due": 50, "note": "12/3", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 19, "name": "هراسا بنزينة؟", "due": 500, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 20, "name": "فكورة توك توك", "due": 180, "note": "2/13", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 21, "name": "عمر كيكة", "due": 200, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 22, "name": "أحمد أخو مصطفى", "due": 220, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 23, "name": "أحمد أبو حامد", "due": 53100, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 24, "name": "أدهم معاطي", "due": 2100, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 25, "name": "أحمد أبو عبدة", "due": 2070, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 26, "name": "أحمد أبو الفول", "due": 300, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 27, "name": "إسماعيل أبو ملك (مشطوب في الورقة)", "due": 4810, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 28, "name": "أبو طارق ميكروباص", "due": 1450, "note": "2026/12/1", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 29, "name": "حمادة أبو فاروق", "due": 1220, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 30, "name": "علي أبو محروس؟", "due": 950, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 31, "name": "عبد الرحيم قلاب؟", "due": 650, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 32, "name": "هاني أبو شحات", "due": 1120, "note": "2026/12/1", "p1": 130, "p1_note": "12/29", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 33, "name": "مجدي السنوسي", "due": 1300, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 34, "name": "بيروكا؟ ميكروباص", "due": 1100, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 35, "name": "محمد الطوخاني", "due": 400, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 36, "name": "إسماعيل أبو شحات ميكروباص", "due": 1400, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 37, "name": "إسماعيل أبو شحات الأجرة حمرا", "due": 500, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 38, "name": "محمود أبو الفول ميكروباص", "due": 1600, "note": "", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 39, "name": "محمود ربة الدنيا؟ توك توك", "due": 50, "note": "5/18", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 40, "name": "أسامة طوطوية؟", "due": 200, "note": "6/19", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 41, "name": "هاني توك توك", "due": 340, "note": "7/16", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 42, "name": "أحمد عياد", "due": 170, "note": "7/16", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}, {"id": 43, "name": "عثمان توك توك", "due": 70, "note": "8/13", "p1": 0, "p1_note": "", "p2": 0, "p2_note": "", "p3": 0, "p4": 0, "p5": 0, "p6": 0}];
+  const STORAGE_KEY = 'customer_dues_app_v1';
+  let records = [];
+  let currentFilter = 'all';
+
+  function loadData() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        records = JSON.parse(saved);
+      } catch(e) {
+        records = [...INITIAL_DATA];
+      }
+    } else {
+      records = [...INITIAL_DATA];
+      saveData();
+    }
+  }
+
+  function saveData() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  }
+
+  function calcPaid(r) {
+    return (Number(r.p1)||0) + (Number(r.p2)||0) + (Number(r.p3)||0) + (Number(r.p4)||0) + (Number(r.p5)||0) + (Number(r.p6)||0);
+  }
+
+  function setFilter(f) {
+    currentFilter = f;
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    if (f === 'all') document.getElementById('filterAll').classList.add('active');
+    if (f === 'due') document.getElementById('filterDue').classList.add('active');
+    if (f === 'paid') document.getElementById('filterPaid').classList.add('active');
+    renderList();
+  }
+
+  function renderList() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const listEl = document.getElementById('customersList');
+    listEl.innerHTML = '';
+
+    let totalDue = 0, totalPaid = 0, totalRem = 0;
+
+    records.forEach(r => {
+      const due = Number(r.due) || 0;
+      const paid = calcPaid(r);
+      const rem = due - paid;
+      totalDue += due;
+      totalPaid += paid;
+      totalRem += rem;
+
+      if (q && !r.name.toLowerCase().includes(q) && !(r.note && r.note.toLowerCase().includes(q))) return;
+      if (currentFilter === 'due' && rem <= 0) return;
+      if (currentFilter === 'paid' && rem > 0) return;
+
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.onclick = () => openEditModal(r.id);
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <div class="card-title"><span class="card-id">#${r.id}</span>${r.name}</div>
+            ${r.note ? `<div class="card-note">📅 ${r.note}</div>` : ''}
+          </div>
+          <span style="font-size:0.8rem;color:#2d6da3;">تعديل ✎</span>
+        </div>
+        <div class="card-amounts">
+          <span>المستحق: <strong>${due.toLocaleString()}</strong></span>
+          <span>المسدد: <strong>${paid.toLocaleString()}</strong></span>
+          <span class="rem-badge ${rem > 0 ? 'rem-due' : 'rem-done'}">المتبقي: ${rem.toLocaleString()}</span>
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+
+    document.getElementById('statDue').textContent = totalDue.toLocaleString();
+    document.getElementById('statPaid').textContent = totalPaid.toLocaleString();
+    document.getElementById('statRem').textContent = totalRem.toLocaleString();
+  }
+
+  function openEditModal(id) {
+    const r = records.find(x => x.id === id);
+    if (!r) return;
+    document.getElementById('modalTitle').textContent = 'تعديل سجل #' + r.id;
+    document.getElementById('editId').value = r.id;
+    document.getElementById('editName').value = r.name;
+    document.getElementById('editDue').value = r.due;
+    document.getElementById('editNote').value = r.note || '';
+    document.getElementById('editP1').value = r.p1 || 0;
+    document.getElementById('editP1Note').value = r.p1_note || '';
+    document.getElementById('editP2').value = r.p2 || 0;
+    document.getElementById('editP2Note').value = r.p2_note || '';
+    document.getElementById('editP3').value = r.p3 || 0;
+    document.getElementById('editP4').value = r.p4 || 0;
+    document.getElementById('editP5').value = r.p5 || 0;
+    document.getElementById('editP6').value = r.p6 || 0;
+    document.getElementById('deleteBtn').style.display = 'inline-flex';
+    document.getElementById('editModal').classList.add('open');
+  }
+
+  function openAddModal() {
+    document.getElementById('modalTitle').textContent = 'إضافة عميل جديد';
+    document.getElementById('editId').value = '';
+    document.getElementById('editName').value = '';
+    document.getElementById('editDue').value = '';
+    document.getElementById('editNote').value = '';
+    document.getElementById('editP1').value = 0;
+    document.getElementById('editP1Note').value = '';
+    document.getElementById('editP2').value = 0;
+    document.getElementById('editP2Note').value = '';
+    document.getElementById('editP3').value = 0;
+    document.getElementById('editP4').value = 0;
+    document.getElementById('editP5').value = 0;
+    document.getElementById('editP6').value = 0;
+    document.getElementById('deleteBtn').style.display = 'none';
+    document.getElementById('editModal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('editModal').classList.remove('open');
+  }
+
+  function saveRecord() {
+    const idVal = document.getElementById('editId').value;
+    const name = document.getElementById('editName').value.trim();
+    if (!name) { alert('يرجى إدخال اسم العميل'); return; }
+
+    const obj = {
+      id: idVal ? Number(idVal) : (records.length ? Math.max(...records.map(x => x.id)) + 1 : 1),
+      name: name,
+      due: Number(document.getElementById('editDue').value) || 0,
+      note: document.getElementById('editNote').value.trim(),
+      p1: Number(document.getElementById('editP1').value) || 0,
+      p1_note: document.getElementById('editP1Note').value.trim(),
+      p2: Number(document.getElementById('editP2').value) || 0,
+      p2_note: document.getElementById('editP2Note').value.trim(),
+      p3: Number(document.getElementById('editP3').value) || 0,
+      p4: Number(document.getElementById('editP4').value) || 0,
+      p5: Number(document.getElementById('editP5').value) || 0,
+      p6: Number(document.getElementById('editP6').value) || 0,
+    };
+
+    if (idVal) {
+      const idx = records.findIndex(x => x.id === Number(idVal));
+      if (idx !== -1) records[idx] = obj;
+    } else {
+      records.unshift(obj);
+    }
+
+    saveData();
+    renderList();
+    closeModal();
+  }
+
+  function deleteRecord() {
+    const idVal = Number(document.getElementById('editId').value);
+    if (confirm('هل أنت متأكد من حذف هذا السجل؟')) {
+      records = records.filter(x => x.id !== idVal);
+      saveData();
+      renderList();
+      closeModal();
+    }
+  }
+
+  function exportCSV() {
+    const headers = ['م','الاسم والوصف','قيمة المستحق','التاريخ / ملاحظات','سداد 1','ملاحظة سداد 1','سداد 2','ملاحظة سداد 2','سداد 3','سداد 4','سداد 5','سداد 6','إجمالي السداد','المتبقي'];
+    const rows = records.map(r => {
+      const paid = calcPaid(r);
+      const rem = (Number(r.due)||0) - paid;
+      return [r.id, `"${r.name.replace(/"/g, '""')}"`, r.due, `"${(r.note||'').replace(/"/g, '""')}"`, r.p1, `"${(r.p1_note||'').replace(/"/g, '""')}"`, r.p2, `"${(r.p2_note||'').replace(/"/g, '""')}"`, r.p3, r.p4, r.p5, r.p6, paid, rem].join(',');
+    });
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const fileName = 'دفتر_المستحقات_محدث.csv';
+    const cap = window.Capacitor;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+      (async () => {
+        try {
+          const { Filesystem, Share } = cap.Plugins;
+          const res = await Filesystem.writeFile({ path: 'dues_export.csv', data: csvContent, directory: 'CACHE', encoding: 'utf8' });
+          await Share.share({ title: fileName, url: res.uri, dialogTitle: 'حفظ أو مشاركة الملف' });
+        } catch (e) { if (!String(e).includes('cancel')) alert('تعذر التصدير: ' + e); }
+      })();
+      return;
+    }
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'دفتر_المستحقات_محدث.csv';
+    link.click();
+  }
+
+  loadData();
+  renderList();
+</script>
+</body>
+</html>
